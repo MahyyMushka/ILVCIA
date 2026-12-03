@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ILV.CIA — Intérprete de Libras com Visão Computacional e Inteligência Artificial</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #121212; 
+            color: #ffffff; 
+            text-align: center; 
+            margin: 0; 
+            padding: 20px; 
+        }
+
+        header {
+            margin-bottom: 24px;
+        }
+
+        .titulo-container {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 6px;
+        }
+
+        h1 { 
+            color: #00E676; 
+            margin: 0; 
+            font-size: 2.4rem;
+            letter-spacing: 2px;
+        }
+
+        .badge-versao {
+            background-color: #1e2e24;
+            color: #00E676;
+            border: 1px solid #00E676;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        .subtitulo-extenso { 
+            color: #e0e0e0; 
+            font-size: 16px;
+            font-weight: 500;
+            margin: 0 0 6px 0; 
+        }
+
+        .descricao {
+            color: #888888;
+            font-size: 13px;
+            margin: 0;
+        }
+        
+        #painel-principal { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; }
+        
+        #container-video { 
+            position: relative; 
+            border: 4px solid #333; 
+            border-radius: 12px; 
+            overflow: hidden; 
+            background: #000;
+            transition: border-color 0.3s;
+            max-width: 100%;
+        }
+        
+        #container-video.gravando { border-color: #FF1744; box-shadow: 0 0 30px rgba(255, 23, 68, 0.6); }
+        
+        #input_video { display: none; }
+        #output_canvas { width: 640px; height: 480px; max-width: 100%; height: auto; display: block; }
+        
+        .controles { background: #1e1e1e; padding: 25px; border-radius: 12px; width: 320px; text-align: left; box-shadow: 0 8px 20px rgba(0,0,0,0.5); }
+        
+        #painel-letra { font-size: 45px; font-weight: bold; color: #00E676; margin-bottom: 20px; background: #2a2a2a; padding: 15px; border-radius: 8px; text-align: center; border: 2px solid #333; min-height: 55px; display: flex; align-items: center; justify-content: center; }
+        
+        label { font-size: 14px; color: #ccc; display: block; margin-bottom: 5px; }
+        input, button { width: 100%; padding: 12px; margin-bottom: 15px; border-radius: 8px; border: none; font-size: 15px; font-weight: bold; cursor: pointer; transition: all 0.2s; box-sizing: border-box; }
+        
+        input[type="text"] { background: #333; color: white; border: 1px solid #555; text-align: center; font-size: 18px;}
+        input[type="text"]:focus { outline: none; border-color: #00E676; }
+        
+        .btn-add { background: #00E676; color: #000; }
+        .btn-add:hover { background: #00C853; transform: scale(1.02); }
+        
+        .btn-timer { background: #FF9800; color: #000; }
+        .btn-timer:hover { background: #F57C00; transform: scale(1.02); }
+        
+        .btn-action { background: #29B6F6; color: #000; margin-bottom: 8px; }
+        .btn-action:hover { background: #039BE5; }
+        
+        .btn-danger { background: #FF5252; color: #fff; margin-bottom: 0; }
+        .btn-danger:hover { background: #D50000; }
+        
+        #stats { margin-top: 15px; font-size: 13px; color: #aaa; background: #222; padding: 10px; border-radius: 6px; max-height: 100px; overflow-y: auto; }
+
+        footer {
+            margin-top: 30px;
+            font-size: 12px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="titulo-container">
+            <h1>ILV.CIA</h1>
+            <span class="badge-versao">v1.0.0 pre-alpha</span>
+        </div>
+        <p class="subtitulo-extenso">Intérprete de Libras com Visão Computacional e Inteligência Artificial</p>
+        <p class="descricao">Aprende poses estáticas e detecta rastros de movimento (J, Z) via KNN</p>
+    </header>
+
+    <div id="painel-principal">
+        <div id="container-video" class="">
+            <video id="input_video" autoplay playsinline muted></video>
+            <canvas id="output_canvas" width="640" height="480"></canvas>
+        </div>
+
+        <div class="controles">
+            <div id="painel-letra">Carregando...</div>
+
+            <label><b>1. Qual letra você vai fazer?</b></label>
+            <input type="text" id="labelInput" placeholder="Ex: A, J, Z..." maxlength="10">
+
+            <button class="btn-add" id="btn-estatico" onclick="salvarAmostraEstatica()">📸 Salvar Letra Parada</button>
+            <button class="btn-timer" id="btn-movimento" onclick="iniciarGravacaoMovimento()">🎥 Gravar Movimento (J, Z)</button>
+
+            <hr style="border-color: #333; margin: 20px 0;">
+            
+            <label><b>2. Salvar seu cérebro (Dataset):</b></label>
+            <button class="btn-action" onclick="exportarDataset()">💾 Baixar Treinamento</button>
+            <button class="btn-action" onclick="document.getElementById('importInput').click()">📂 Carregar Treinamento</button>
+            <input type="file" id="importInput" accept=".json" style="display:none" onchange="importarDataset(event)">
+            
+            <button class="btn-danger" onclick="limparDataset()">🗑️ Apagar Tudo</button>
+
+            <div id="stats">Nenhuma amostra salva ainda.</div>
+        </div>
+    </div>
+
+    <footer>
+        ILV.CIA • v1.0.0 pre-alpha — Processamento local em tempo real via MediaPipe & KNN
+    </footer>
+
+    <script>
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        
+        const painelLetra = document.getElementById('painel-letra');
+        const labelInput = document.getElementById('labelInput');
+        const statsDiv = document.getElementById('stats');
+        const containerVideo = document.getElementById('container-video');
+        const btnMovimento = document.getElementById('btn-movimento');
+
+        // Dataset inicial com a letra A pré-carregada
+        let dataset = [
+            {"label":"A","vetores":[0,0,0,0.3408706676688666,-0.1757928954005022,-0.10333341746282523,0.5941459970535679,-0.6439528087932491,-0.11595929844405278,0.65309257259158,-1.0687899879191682,-0.13019699847285435,0.6836398407837679,-1.4024040596952236,-0.1332415333201074,0.4239364952811988,-0.9925137545350035,-0.012948636994067321,0.4929018343532583,-1.2496925761275328,-0.1695073792529122,0.4524322352093411,-0.9502956757723869,-0.2501876794161211,0.4149421736774058,-0.6601305644586615,-0.2630822317967132,0.2150220929919725,-0.9929146461112207,-0.008499354357773322,0.297569088630335,-1.2651323669125383,-0.19180416350123575,0.2625393801492736,-0.862811755023916,-0.23281590944364106,0.24082653529367165,-0.5198280326353752,-0.19771414096619497,0.0002704343350559292,-0.9511277814187129,-0.03187627346532302,0.08258895350781706,-1.1673772302390162,-0.23854681671574954,0.0879103748922129,-0.7290017627648019,-0.21526502520491803,0.09132641538137766,-0.402589635875125,-0.12589882903712107,-0.22360512169896923,-0.8746047370377567,-0.059500996450926456,-0.11735122464449786,-1.0738947445070948,-0.21293684825750447,-0.08210908241262656,-0.7467404216913518,-0.18374507928171377,-0.07156038040975395,-0.4904864361625143,-0.10924340594613252,2.504025047345496,2.7835774534200284,3.089176890766301,2.6049149905633895,0.8019629245943666,2.924601455815332,2.57237573631541,0.7019151233088938,2.9372350226877026,2.373190191763822,0.7552461649499997,2.9274210307173436,2.273654561659586,0.7509988729829138,2.936807885205206,1.27314147190521,-0.027544107241941576,1.0261063612144467e-7,0.16217862994492657]},
+            {"label":"A","vetores":[0,0,0,0.34365884861767143,-0.12834885644495816,-0.11916586053405435,0.6251250282143396,-0.5696860641203482,-0.1419160050449296,0.6755347757445357,-1.0024888436874797,-0.16286059048133758,0.7165464002094611,-1.3342243910228986,-0.16963146291729356,0.4473772692728599,-0.9652658155625433,-0.03166354887954976,0.5315069059198201,-1.2130017433609923,-0.20474976135415351,0.47370621763766557,-0.9178238018320053,-0.2939447803231872,0.42126994412210766,-0.6094804189370131,-0.30965322371827714,0.22499177637168188,-0.9805482836652851,-0.023470784855542187,0.31843041702339875,-1.2522360988718229,-0.22587489924378104,0.27286404863623615,-0.842438057627783,-0.27516689340995726,0.2514539197354573,-0.4757880112574547,-0.24122222046129604,0.0006915362757711762,-0.9570506962121883,-0.044866760060566974,0.09740450792913147,-1.137684669192546,-0.2650557142337603,0.08515595661827452,-0.6920436326552185,-0.2451944780589413,0.08030470183733511,-0.362046114253451,-0.15482581633057305,-0.234861056020445,-0.8962815832849453,-0.07185999084891685,-0.11512441687920176,-1.0462152143554726,-0.23219439054668808,-0.09384858833008111,-0.7011763329061522,-0.20763866969020978,-0.08715664498454158,-0.4454908467407713,-0.13514514124454152,2.453311300658493,2.6902797375582974,3.1129347701320422,2.5779576464503817,0.8820649238155102,2.90223530414795,2.5430430455509847,0.7616379735974663,2.9240664370811253,2.2580520679462848,0.8748011631890661,2.9184923867817023,2.1023389142133495,0.9109265711975979,2.933388894391693,0.693941799559623,-0.5037202736969953,6.11748538253992e-7,0.12816341488342545]}
+        ]; 
+        
+        let ultimosLandmarks = null;
+        
+        // --- VARIÁVEIS DE MOVIMENTO ---
+        let historicoPulso = [];
+        const FRAMES_RASTRO = 15;
+        
+        // --- VARIÁVEIS DE GRAVAÇÃO ---
+        let statusGravacao = "parado";
+        let melhorAmostraDuranteGravacao = null;
+        let maiorMovimentoDetectado = 0;
+
+        // --- VARIÁVEIS DO ESTABILIZADOR (DELAY) ---
+        let letraExibidaNaTela = "...";  
+        let letraCandidata = "...";      
+        let contadorFrames = 0;          
+        let tempoCongelado = 0;          
+        
+        const FRAMES_PARA_CONFIRMAR = 5; 
+        const FRAMES_CONGELAMENTO = 20;  
+
+        function calcularAngulo3D(p1, p2, p3) {
+            const v1 = { x: p1.x - p2.x, y: p1.y - p2.y, z: p1.z - p2.z };
+            const v2 = { x: p3.x - p2.x, y: p3.y - p2.y, z: p3.z - p2.z };
+
+            const dot = v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
+            const mag1 = Math.sqrt(v1.x * v1.x + v1.y * v1.y + v1.z * v1.z);
+            const mag2 = Math.sqrt(v2.x * v2.x + v2.y * v2.y + v2.z * v2.z);
+
+            if (mag1 * mag2 === 0) return 0;
+            const cos = Math.max(-1, Math.min(1, dot / (mag1 * mag2)));
+            return Math.acos(cos);
+        }
+
+        function extrairVetoresNormalizados(landmarks) {
+            const pulso = landmarks[0];
+
+            const distIndex = Math.hypot(landmarks[5].x - pulso.x, landmarks[5].y - pulso.y, landmarks[5].z - pulso.z);
+            const distMiddle = Math.hypot(landmarks[9].x - pulso.x, landmarks[9].y - pulso.y, landmarks[9].z - pulso.z);
+            const distPinky = Math.hypot(landmarks[17].x - pulso.x, landmarks[17].y - pulso.y, landmarks[17].z - pulso.z);
+            const escala = (distIndex + distMiddle + distPinky) / 3 || 1;
+
+            let vetores = [];
+
+            for (let i = 0; i < landmarks.length; i++) {
+                vetores.push((landmarks[i].x - pulso.x) / escala);
+                vetores.push((landmarks[i].y - pulso.y) / escala);
+                vetores.push((landmarks[i].z - pulso.z) / escala);
+            }
+
+            const juntasPares = [
+                [0, 1, 2], [1, 2, 3], [2, 3, 4],
+                [0, 5, 6], [5, 6, 7], [6, 7, 8],
+                [0, 9, 10], [9, 10, 11], [10, 11, 12],
+                [0, 13, 14], [13, 14, 15], [14, 15, 16],
+                [0, 17, 18], [17, 18, 19], [18, 19, 20]
+            ];
+
+            juntasPares.forEach(([p1, p2, p3]) => {
+                vetores.push(calcularAngulo3D(landmarks[p1], landmarks[p2], landmarks[p3]));
+            });
+
+            let movX = 0, movY = 0, movZ = 0;
+            let deltaRotacao = 0;
+            let forcaDoMovimento = 0;
+
+            if (historicoPulso.length >= 5) {
+                const pulsoAntigo = historicoPulso[0]; 
+                movX = (pulso.x - pulsoAntigo.x) / escala;
+                movY = (pulso.y - pulsoAntigo.y) / escala;
+                movZ = (pulso.z - pulsoAntigo.z) / escala;
+
+                if (historicoPulso[0].dirPalma) {
+                    const dirAtual = { x: landmarks[9].x - pulso.x, y: landmarks[9].y - pulso.y, z: landmarks[9].z - pulso.z };
+                    const dirAntiga = historicoPulso[0].dirPalma;
+                    
+                    const dot = dirAtual.x * dirAntiga.x + dirAtual.y * dirAntiga.y + dirAtual.z * dirAntiga.z;
+                    const magA = Math.hypot(dirAtual.x, dirAtual.y, dirAtual.z);
+                    const magB = Math.hypot(dirAntiga.x, dirAntiga.y, dirAntiga.z);
+                    
+                    if (magA * magB > 0) {
+                        deltaRotacao = Math.acos(Math.max(-1, Math.min(1, dot / (magA * magB))));
+                    }
+                }
+
+                forcaDoMovimento = Math.sqrt(movX * movX + movY * movY + movZ * movZ) + deltaRotacao;
+            }
+
+            vetores.push(movX * 2.5);
+            vetores.push(movY * 2.5);
+            vetores.push(movZ * 2.5);
+            vetores.push(deltaRotacao * 3.0);
+
+            return { vetores: vetores, forcaMovimento: forcaDoMovimento };
+        }
+
+        function classificarKNN(vetorAtual, k = 3) {
+            if (dataset.length === 0) return { label: "...", dist: Infinity };
+
+            let distancias = dataset.map(item => {
+                let somaQuadrados = 0;
+                for (let i = 0; i < vetorAtual.length; i++) {
+                    let diff = vetorAtual[i] - item.vetores[i];
+                    somaQuadrados += diff * diff;
+                }
+                return { label: item.label, dist: Math.sqrt(somaQuadrados) };
+            });
+
+            distancias.sort((a, b) => a.dist - b.dist);
+            
+            if (distancias[0].dist > 2.0) return { label: "...", dist: distancias[0].dist };
+
+            let votos = {};
+            let vizinhos = distancias.slice(0, Math.min(k, distancias.length));
+            vizinhos.forEach(v => { votos[v.label] = (votos[v.label] || 0) + 1; });
+
+            let melhorRotulo = "...";
+            let maxVotos = 0;
+            for (let label in votos) {
+                if (votos[label] > maxVotos) { maxVotos = votos[label]; melhorRotulo = label; }
+            }
+            return { label: melhorRotulo, dist: distancias[0].dist };
+        }
+
+        function salvarAmostraEstatica() {
+            const rotulo = labelInput.value.trim().toUpperCase();
+            if (!rotulo) return alert("Digite qual letra você está fazendo!");
+            if (!ultimosLandmarks) return alert("Coloque a mão na frente da câmera!");
+
+            const extracao = extrairVetoresNormalizados(ultimosLandmarks);
+            dataset.push({ label: rotulo, vetores: extracao.vetores });
+            atualizarStats();
+        }
+
+        function iniciarGravacaoMovimento() {
+            const rotulo = labelInput.value.trim().toUpperCase();
+            if (!rotulo) return alert("Digite qual letra você vai fazer (ex: J)!");
+            if (statusGravacao !== "parado") return;
+
+            statusGravacao = "preparando";
+            let tempoPreparo = 3;
+            
+            let intervaloPreparo = setInterval(() => {
+                btnMovimento.innerText = `Prepare-se... ${tempoPreparo}`;
+                tempoPreparo--;
+                
+                if (tempoPreparo < 0) {
+                    clearInterval(intervaloPreparo);
+                    iniciarCapturaReal();
+                }
+            }, 1000);
+        }
+
+        function iniciarCapturaReal() {
+            statusGravacao = "gravando";
+            melhorAmostraDuranteGravacao = null;
+            maiorMovimentoDetectado = 0;
+            
+            btnMovimento.innerText = "🔴 FAÇA O MOVIMENTO AGORA!";
+            containerVideo.classList.add("gravando"); 
+
+            setTimeout(() => {
+                statusGravacao = "parado";
+                containerVideo.classList.remove("gravando");
+                btnMovimento.innerText = "🎥 Gravar Movimento (J, Z)";
+
+                if (melhorAmostraDuranteGravacao) {
+                    const rotulo = labelInput.value.trim().toUpperCase();
+                    dataset.push({ label: rotulo, vetores: melhorAmostraDuranteGravacao });
+                    atualizarStats();
+                    alert(`Movimento '${rotulo}' salvo com sucesso!`);
+                } else {
+                    alert("A IA não detectou a mão se movendo durante a gravação.");
+                }
+            }, 1500); 
+        }
+
+        function atualizarStats() {
+            let contagem = {};
+            dataset.forEach(item => { contagem[item.label] = (contagem[item.label] || 0) + 1; });
+            let html = `<b>Banco de Dados: ${dataset.length} poses salvas</b><br><br>`;
+            for (let l in contagem) html += `[ ${l} ] : ${contagem[l]} amostra(s)<br>`;
+            statsDiv.innerHTML = html;
+        }
+
+        function exportarDataset() {
+            if (dataset.length === 0) return alert("O banco de dados está vazio!");
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(dataset));
+            const a = document.createElement('a');
+            a.href = dataStr; a.download = "ilvcia_dataset.json";
+            a.click();
+        }
+
+        function importarDataset(event) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    dataset = JSON.parse(e.target.result);
+                    atualizarStats();
+                    alert("Treinamento importado com sucesso!");
+                } catch (err) {
+                    alert("Arquivo JSON inválido.");
+                }
+            };
+            if(event.target.files[0]) reader.readAsText(event.target.files[0]);
+        }
+        
+        function limparDataset() { 
+            if (confirm("Apagar todo o cérebro da IA?")) { 
+                dataset = []; 
+                atualizarStats(); 
+            } 
+        }
+
+        function onResults(results) {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.translate(canvasElement.width, 0);
+            canvasCtx.scale(-1, 1);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                ultimosLandmarks = results.multiHandLandmarks[0];
+                
+                historicoPulso.push({ 
+                    x: ultimosLandmarks[0].x, 
+                    y: ultimosLandmarks[0].y, 
+                    z: ultimosLandmarks[0].z,
+                    dirPalma: {
+                        x: ultimosLandmarks[9].x - ultimosLandmarks[0].x,
+                        y: ultimosLandmarks[9].y - ultimosLandmarks[0].y,
+                        z: ultimosLandmarks[9].z - ultimosLandmarks[0].z
+                    }
+                });
+                if (historicoPulso.length > FRAMES_RASTRO) historicoPulso.shift();
+
+                if (historicoPulso.length > 1) {
+                    canvasCtx.beginPath();
+                    canvasCtx.moveTo(historicoPulso[0].x * canvasElement.width, historicoPulso[0].y * canvasElement.height);
+                    for (let i = 1; i < historicoPulso.length; i++) {
+                        canvasCtx.lineTo(historicoPulso[i].x * canvasElement.width, historicoPulso[i].y * canvasElement.height);
+                    }
+                    canvasCtx.strokeStyle = "rgba(255, 215, 0, 0.8)";
+                    canvasCtx.lineCap = "round";
+                    canvasCtx.lineWidth = 6;
+                    canvasCtx.stroke();
+                }
+
+                drawConnectors(canvasCtx, ultimosLandmarks, HAND_CONNECTIONS, {color: '#00E676', lineWidth: 4});
+                drawLandmarks(canvasCtx, ultimosLandmarks, {color: '#FFFFFF', lineWidth: 2, radius: 5});
+
+                const extracao = extrairVetoresNormalizados(ultimosLandmarks);
+                
+                if (statusGravacao === "gravando") {
+                    if (extracao.forcaMovimento > maiorMovimentoDetectado) {
+                        maiorMovimentoDetectado = extracao.forcaMovimento;
+                        melhorAmostraDuranteGravacao = extracao.vetores;
+                    }
+                } 
+                else {
+                    const predicao = classificarKNN(extracao.vetores, 3);
+                    
+                    if (predicao.label !== "...") {
+                        if (predicao.label === letraCandidata) {
+                            contadorFrames++;
+                            
+                            if (contadorFrames >= FRAMES_PARA_CONFIRMAR) {
+                                letraExibidaNaTela = letraCandidata;
+                                tempoCongelado = FRAMES_CONGELAMENTO;
+                            }
+                        } else {
+                            letraCandidata = predicao.label;
+                            contadorFrames = 1;
+                        }
+                    } else {
+                        letraCandidata = "...";
+                        contadorFrames = 0;
+                    }
+
+                    if (tempoCongelado > 0) {
+                        tempoCongelado--;
+                    } else if (contadorFrames < FRAMES_PARA_CONFIRMAR) {
+                        letraExibidaNaTela = "...";
+                    }
+                    
+                    painelLetra.innerText = letraExibidaNaTela;
+                    painelLetra.style.color = (letraExibidaNaTela !== "...") ? "#00E676" : "#666";
+                }
+
+            } else {
+                ultimosLandmarks = null;
+                historicoPulso = [];
+                
+                if (tempoCongelado > 0) tempoCongelado--;
+                else {
+                    letraExibidaNaTela = "...";
+                    letraCandidata = "...";
+                    contadorFrames = 0;
+                    painelLetra.innerText = "Mão não detectada";
+                    painelLetra.style.color = "#666";
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.5 });
+        hands.onResults(onResults);
+
+        let processando = false;
+        async function iniciarCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                painelLetra.innerText = "Use HTTPS";
+                painelLetra.style.color = "#FF5252";
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+                videoElement.srcObject = stream;
+                videoElement.onloadedmetadata = () => { videoElement.play(); loopFrame(); };
+            } catch(e) {
+                painelLetra.innerText = "Câmera bloqueada";
+                painelLetra.style.color = "#FF5252";
+            }
+        }
+
+        async function loopFrame() {
+            if (!processando && !videoElement.paused) {
+                processando = true;
+                await hands.send({image: videoElement});
+                processando = false;
+            }
+            requestAnimationFrame(loopFrame);
+        }
+        
+        atualizarStats();
+        iniciarCamera();
+    </script>
+</body>
+</html>
